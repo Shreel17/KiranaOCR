@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any
 
 import numpy as np
@@ -51,6 +52,7 @@ class PaddleOCREngine:
 
         self.language = language
         self.engine_name = "paddleocr-pp-ocrv6"
+        self._predict_lock = Lock()
 
         self._ocr = PaddleOCR(
             lang=language,
@@ -58,6 +60,11 @@ class PaddleOCREngine:
             use_doc_unwarping=False,
             use_textline_orientation=False,
         )
+
+    def _predict(self, image: np.ndarray) -> Any:
+        """Serialize access to the shared PaddleOCR engine."""
+        with self._predict_lock:
+            return self._ocr.predict(image)
 
     def recognize_bill(
         self,
@@ -73,7 +80,7 @@ class PaddleOCREngine:
 
         rgb_image = np.asarray(image.convert("RGB"))
 
-        raw_results = self._ocr.predict(rgb_image)
+        raw_results = self._predict(rgb_image)
 
         if not raw_results:
             return PaddleRecognitionResponse(
@@ -161,7 +168,7 @@ class PaddleOCREngine:
         crop = image.crop(box).convert("RGB")
         crop_array = np.asarray(crop)
 
-        raw_results = self._ocr.predict(crop_array)
+        raw_results = self._predict(crop_array)
 
         if not raw_results:
             return ""
@@ -180,10 +187,10 @@ class PaddleOCREngine:
         self,
         image: Image.Image,
         box: tuple[int, int, int, int],
-        left_trim: int = 35,
+        left_trim: int = 0,
         scale: int = 3,
     ) -> str:
-        """Recognize digits after trimming a leading currency symbol."""
+        """Recognize numeric text, optionally trimming a leading symbol."""
 
         if not isinstance(image, Image.Image):
             raise TypeError("Expected a PIL Image")
@@ -223,7 +230,7 @@ class PaddleOCREngine:
             )
 
         crop_array = np.asarray(digit_region)
-        raw_results = self._ocr.predict(crop_array)
+        raw_results = self._predict(crop_array)
 
         if not raw_results:
             return ""

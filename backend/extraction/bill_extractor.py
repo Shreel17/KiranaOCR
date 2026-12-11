@@ -19,11 +19,11 @@ class BillExtractor:
     """Parse recognized bill text into structured bill data."""
 
     DATE_REGEX = re.compile(
-        r"\b(?:"
+        r"(?<!\w)(?:"
         r"\d{1,2}\s+[A-Za-z]+\s+\d{4}"
         r"|\d{1,2}[-/]\d{1,2}[-/]\d{4}"
         r"|\d{4}-\d{2}-\d{2}"
-        r")\b"
+        r")(?!\w)"
     )
 
     ITEM_PATTERN = re.compile(
@@ -228,10 +228,18 @@ class BillExtractor:
 
             quantity_text = row.get("quantity") or ""
 
+            # Correct common OCR confusion: Ipack -> 1pack.
+            quantity_text = re.sub(
+                r"^[Il](?=\s*(?:pack|pkt|packet|packets|pcs|piece|pieces)\b)",
+                "1",
+                quantity_text.strip(),
+                flags=re.IGNORECASE,
+            )
+
             quantity_match = re.fullmatch(
                 r"\s*(\d+(?:\.\d+)?)\s*"
                 r"(kg|g|gram|grams|litre|liter|l|ml|"
-                r"packet|packets|pcs|piece|pieces)?\s*",
+                r"pack|packs|pkt|pkts|packet|packets|pcs|piece|pieces)?\s*",
                 quantity_text,
                 re.IGNORECASE,
             )
@@ -372,14 +380,52 @@ class BillExtractor:
 
     @classmethod
     def _extract_date(cls, text: str) -> date | None:
-        """Find and parse a supported date."""
+        """Find and parse supported bill dates.
+
+        Numeric dates use the Indian DD/MM/YYYY convention.
+        Compact dates must contain exactly eight digits.
+        """
+
+        # Recover slash separators misread as "1" in labelled dates.
+        # Example: Date:1011212026 -> 10/12/2026.
+        labelled_match = re.search(
+            r"\bdate\s*[:\-]?\s*(\d{2})1(\d{2})1(\d{4})(?!\d)",
+            text,
+            re.IGNORECASE,
+        )
+
+        if labelled_match:
+            day, month, year = labelled_match.groups()
+            try:
+                return datetime.strptime(
+                    f"{day}/{month}/{year}",
+                    "%d/%m/%Y",
+                ).date()
+            except ValueError:
+                pass
+
+        # Parse compact DDMMYYYY dates only when explicitly labelled.
+        compact_match = re.search(
+            r"\bdate\s*[:\-]?\s*(\d{8})(?!\d)",
+            text,
+            re.IGNORECASE,
+        )
+
+        if compact_match:
+            try:
+                return datetime.strptime(
+                    compact_match.group(1),
+                    "%d%m%Y",
+                ).date()
+            except ValueError:
+                pass
 
         match = cls.DATE_REGEX.search(text)
 
         if not match:
             return None
 
-        value = match.group()
+        value = match.group().strip()
 
         formats = (
             "%d %B %Y",
@@ -387,6 +433,7 @@ class BillExtractor:
             "%d-%m-%Y",
             "%d/%m/%Y",
             "%Y-%m-%d",
+            "%d%m%Y",
         )
 
         for date_format in formats:

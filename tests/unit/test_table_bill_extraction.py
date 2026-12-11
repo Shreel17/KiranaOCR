@@ -187,3 +187,35 @@ def test_unreadable_focused_result_falls_back_to_original_value():
 
     assert bill.items[0].rate == Decimal("60")
     assert bill.items[0].amount == Decimal("120")
+
+def test_table_quantity_recognizes_ocr_one_and_pack_units():
+    rows = [
+        ReconstructedRow(
+            cells={
+                "item": ReconstructedCell("Tea", 0.98, "item", 100, 80, 60, 25),
+                "quantity": ReconstructedCell("Ipack", 0.90, "quantity", 400, 80, 60, 25),
+                "rate": ReconstructedCell("85", 0.98, "rate", 650, 80, 60, 25),
+                "amount": ReconstructedCell("85", 0.98, "amount", 950, 80, 60, 25),
+            },
+            row_type="item",
+        ),
+        ReconstructedRow(
+            cells={
+                "item": ReconstructedCell("Soap", 0.98, "item", 100, 140, 60, 25),
+                "quantity": ReconstructedCell("2pkt", 0.90, "quantity", 400, 140, 60, 25),
+                "rate": ReconstructedCell("30", 0.98, "rate", 650, 140, 60, 25),
+                "amount": ReconstructedCell("60", 0.98, "amount", 950, 140, 60, 25),
+            },
+            row_type="item",
+        ),
+    ]
+
+    bill = BillExtractor().extract_from_table(
+        text="SHIV GENERAL STORE",
+        rows=rows,
+    )
+
+    assert bill.items[0].quantity == Decimal("1")
+    assert bill.items[0].unit == "pack"
+    assert bill.items[1].quantity == Decimal("2")
+    assert bill.items[1].unit == "pkt"

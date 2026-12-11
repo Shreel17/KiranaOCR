@@ -172,3 +172,18 @@ def test_full_page_recognition_rejects_empty_image(mocked_engine):
 
     with pytest.raises(ValueError, match="empty"):
         engine.recognize_bill(image)
+def test_numeric_crop_preserves_full_width_by_default(mocked_engine):
+    engine, mock_ocr = mocked_engine
+    mock_ocr.predict.return_value = [{"rec_texts": ["200"]}]
+
+    image = Image.new("RGB", (100, 40), "white")
+
+    result = engine.recognize_numeric_crop(
+        image,
+        (0, 0, 100, 40),
+    )
+
+    processed_image = mock_ocr.predict.call_args.args[0]
+
+    assert result == "200"
+    assert processed_image.shape == (120, 300, 3)

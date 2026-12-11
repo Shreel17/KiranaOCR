@@ -122,10 +122,13 @@ class BillProcessingService:
                 # while keeping Ollama's structured fields preferred.
                 bill = bill.model_copy(
                     update={
+                        # Use Paddle table items only when Ollama
+                        # could not extract any items.
+                        "items": bill.items or fallback_bill.items,
                         "numeric_ocr_candidates": [
                             *bill.numeric_ocr_candidates,
                             *fallback_bill.numeric_ocr_candidates,
-                        ]
+                        ],
                     }
                 )
 

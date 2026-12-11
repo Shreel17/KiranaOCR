@@ -288,3 +288,29 @@ def test_ollama_failure_falls_back_to_paddle():
     assert result.bill.items[0].amount == 60
     assert result.bill.total == 60
     assert result.validation.is_valid is True
+def test_ollama_empty_items_fall_back_to_paddle_items():
+    class EmptyItemsOllamaEngine:
+        def recognize_bill(self, image):
+            return BillData(
+                shop_name="OM STORES",
+                customer_name="Raj",
+                items=[],
+                total=160,
+            )
+
+    service = BillProcessingService(
+        paddle_engine=FakePaddleEngine(),
+        table_reconstructor=FakeTableReconstructor(),
+        numeric_cell_recognizer=FakeNumericCellRecognizer(),
+        ollama_engine=EmptyItemsOllamaEngine(),
+    )
+
+    image = Image.new("RGB", (800, 600), "white")
+    result = service.process(image)
+
+    assert result.bill.shop_name == "OM STORES"
+    assert result.bill.customer_name == "Raj"
+    assert len(result.bill.items) == 1
+    assert result.bill.items[0].name == "Milk"
+    assert result.bill.items[0].amount == 60
+    assert result.bill.total == 160

@@ -70,3 +70,41 @@ def test_rejects_invalid_cell_dimensions():
 def test_rejects_negative_padding():
     with pytest.raises(ValueError):
         NumericCropper(horizontal_padding=-1)
+from backend.ocr.numeric_cropper import NumericCropper
+from backend.ocr.table_reconstructor import ReconstructedCell, ReconstructedRow
+from backend.ocr.paddle_engine import PaddleRecognizedText
+
+
+def test_row_crops_use_actual_numeric_cell_geometry():
+    cropper = NumericCropper(
+        horizontal_padding=12,
+        vertical_padding=8,
+    )
+
+    headers = [
+        PaddleRecognizedText("Rate", 0.99, 600, 100, 80, 30),
+        PaddleRecognizedText("Amount", 0.99, 900, 100, 100, 30),
+    ]
+
+    row = ReconstructedRow(
+        cells={
+            "rate": ReconstructedCell(
+                "40", 0.95, "rate", 650, 300, 40, 20
+            ),
+            "amount": ReconstructedCell(
+                "200", 0.95, "amount", 820, 300, 60, 20
+            ),
+        },
+        row_type="item",
+    )
+
+    crops = cropper.create_row_crops(
+        row=row,
+        headers=headers,
+        image_size=(1200, 1600),
+    )
+
+    assert [(crop.column, crop.box) for crop in crops] == [
+        ("rate", (638, 292, 702, 328)),
+        ("amount", (808, 292, 892, 328)),
+    ]

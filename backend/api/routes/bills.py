@@ -5,6 +5,7 @@ import warnings
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/api/v1/bills", tags=["Bills"])
 
@@ -93,7 +94,7 @@ async def process_bill(
             ) from exc
 
         service = request.app.state.bill_processing_service
-        result = service.process(image)
+        result = await run_in_threadpool(service.process, image)
 
         has_errors = any(
             issue.severity == "error"

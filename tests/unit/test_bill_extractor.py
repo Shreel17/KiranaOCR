@@ -170,3 +170,37 @@ def test_extract_fused_handwritten_bill_lines():
     assert bill.shop_name == "OM STORES"
     assert bill.customer_name == "Raj"
     assert bill.total == Decimal("292")
+
+
+def test_extract_numeric_indian_date():
+    bill = BillExtractor().extract("SHIV GENERAL STORE\nDate: 10/11/2026")
+
+    assert bill.bill_date == date(2026, 11, 10)
+
+
+def test_extract_compact_indian_date():
+    bill = BillExtractor().extract("SHIV GENERAL STORE\nDate: 10112026")
+
+    assert bill.bill_date == date(2026, 11, 10)
+
+
+def test_reject_invalid_compact_date():
+    bill = BillExtractor().extract("SHIV GENERAL STORE\nDate: 32132026")
+
+    assert bill.bill_date is None
+
+
+def test_extract_recovered_labelled_ten_digit_ocr_date():
+    bill = BillExtractor().extract(
+        "SHIV GENERAL STORE\nDate: 1011212026"
+    )
+
+    assert bill.bill_date == date(2026, 12, 10)
+
+
+def test_reject_unlabelled_ten_digit_reference():
+    bill = BillExtractor().extract(
+        "SHIV GENERAL STORE\nReference: 1011212026"
+    )
+
+    assert bill.bill_date is None

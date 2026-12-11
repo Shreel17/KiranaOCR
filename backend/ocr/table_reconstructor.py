@@ -37,10 +37,10 @@ class TableReconstructor:
     """Group OCR regions into rows and infer table columns."""
 
     COLUMN_NAMES = {
-        "item": ("item", "description", "product", "particulars"),
+        "item": ("item", "item name", "description", "product", "particulars"),
         "quantity": ("qty", "quantity"),
         "rate": ("rate", "price"),
-        "amount": ("amount", "total"),
+        "amount": ("amount", "amt", "total"),
     }
 
     TOTAL_LABELS = {
@@ -49,6 +49,16 @@ class TableReconstructor:
         "bill total",
         "net total",
     }
+
+    @staticmethod
+    def _normalize_header(text: str) -> str:
+        """Normalize header text by removing punctuation and extra spaces."""
+
+        normalized = "".join(
+            character.lower() if character.isalnum() else " "
+            for character in text
+        )
+        return " ".join(normalized.split())
 
     def __init__(self, row_tolerance: float = 0.65) -> None:
         if not 0 < row_tolerance <= 1:
@@ -68,7 +78,7 @@ class TableReconstructor:
         valid_regions = [
             region
             for region in regions
-            if region.text.strip() and region.width >= 0 and region.height >= 0
+            if region.text.strip() and region.width > 0 and region.height > 0
         ]
 
         if not valid_regions:
@@ -187,7 +197,7 @@ class TableReconstructor:
         """Find the row containing recognizable table headers."""
 
         for index, group in enumerate(groups):
-            texts = [region.text.strip().lower() for region in group]
+            texts = [self._normalize_header(region.text) for region in group]
 
             matches = 0
 
@@ -209,7 +219,7 @@ class TableReconstructor:
         columns: dict[str, float] = {}
 
         for region in header:
-            text = region.text.strip().lower()
+            text = self._normalize_header(region.text)
             center_x = region.x + region.width / 2
 
             for column, aliases in self.COLUMN_NAMES.items():
@@ -224,35 +234,128 @@ class TableReconstructor:
         group: list[PaddleRecognizedText],
         columns: dict[str, float],
     ) -> dict[str, ReconstructedCell]:
-        """Assign regions to columns, ignoring full-width text."""
+        """Assign regions using boundaries between adjacent column centers."""
 
-        cells: dict[str, ReconstructedCell] = {}
+        if not columns:
+            return {}
 
-        centers = sorted(columns.values())
-        gaps = [
+        all_columns = sorted(
+            columns.items(),
+            key=lambda item: item[1],
+        )
+
+        center_counts = {
+            center: sum(
+                1 for _, candidate in all_columns
+                if candidate == center
+            )
+            for _, center in all_columns
+        }
+
+        distinct_centers = sorted(center_counts)
+
+        # The region nearest a duplicated center is ambiguous.
+        ambiguous_ranges = []
+
+        for index, center in enumerate(distinct_centers):
+            if center_counts[center] < 2:
+                continue
+
+            left_boundary = (
+                (distinct_centers[index - 1] + center) / 2
+                if index > 0
+                else float("-inf")
+            )
+            right_boundary = (
+                (center + distinct_centers[index + 1]) / 2
+                if index < len(distinct_centers) - 1
+                else float("inf")
+            )
+
+            ambiguous_ranges.append(
+                (left_boundary, right_boundary)
+            )
+
+        ordered_columns = [
+            (column, center)
+            for column, center in all_columns
+            if center_counts[center] == 1
+        ]
+
+        if not ordered_columns:
+            return {}
+
+        centers = [center for _, center in ordered_columns]
+
+        # Ignore unusually wide regions that likely span multiple columns.
+        distinct_centers = sorted(set(centers))
+        column_gaps = [
             right - left
-            for left, right in zip(centers, centers[1:])
+            for left, right in zip(
+                distinct_centers,
+                distinct_centers[1:],
+            )
         ]
 
         max_region_width = (
-            median(gaps) * 1.5 if gaps else float("inf")
+            median(column_gaps) * 1.5
+            if column_gaps
+            else None
         )
 
+        boundaries = [
+            (left + right) / 2
+            for left, right in zip(centers, centers[1:])
+        ]
+
+        cells: dict[str, ReconstructedCell] = {}
+
         for region in group:
-            # Ignore footer text spanning multiple columns.
-            if region.width > max_region_width:
+            if region.width <= 0 or region.height <= 0:
+                continue
+
+            if (
+                max_region_width is not None
+                and region.width > max_region_width
+            ):
                 continue
 
             center_x = region.x + region.width / 2
 
-            column = min(
-                columns,
-                key=lambda name: abs(center_x - columns[name]),
-            )
+            if any(
+                left <= center_x <= right
+                for left, right in ambiguous_ranges
+            ):
+                continue
+
+            # Extend outer boundaries by half the nearest column gap.
+            # This preserves edge values without accepting distant text.
+            left_limit = centers[0]
+            right_limit = centers[-1]
+
+            if len(centers) > 1:
+                left_limit -= (centers[1] - centers[0]) / 2
+                right_limit += (centers[-1] - centers[-2]) / 2
+
+            if center_x < left_limit or center_x > right_limit:
+                continue
+
+            column_index = 0
+
+            for boundary in boundaries:
+                if center_x > boundary:
+                    column_index += 1
+                else:
+                    break
+
+            column = ordered_columns[column_index][0]
 
             if column in cells:
                 previous = cells[column]
-                combined_text = (previous.text + " " + region.text).strip()
+                combined_text = (
+                    previous.text + " " + region.text
+                ).strip()
+
                 merged_x = min(previous.x, region.x)
                 merged_y = min(previous.y, region.y)
 
@@ -265,13 +368,11 @@ class TableReconstructor:
                     width=max(
                         previous.x + previous.width,
                         region.x + region.width,
-                    )
-                    - merged_x,
+                    ) - merged_x,
                     height=max(
                         previous.y + previous.height,
                         region.y + region.height,
-                    )
-                    - merged_y,
+                    ) - merged_y,
                 )
             else:
                 cells[column] = ReconstructedCell(

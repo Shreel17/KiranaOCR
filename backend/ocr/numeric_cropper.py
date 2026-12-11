@@ -87,31 +87,29 @@ class NumericCropper:
         column_width: int = 150,
         row_height: int = 60,
     ) -> list[NumericCrop]:
-        """Create numeric crops using header and row geometry."""
+        """Create numeric crops using each reconstructed cell's geometry."""
 
         if row.row_type not in {"item", "total"}:
             return []
 
-        header_centers = {}
+        header_columns = {
+            "rate": {"rate", "price"},
+            "amount": {"amount"},
+        }
 
-        aliases = {
-        "rate": {"rate", "price"},
-        "amount": {"amount"},
-       }
+        available_columns = set()
 
         for header in headers:
             normalized = header.text.strip().lower()
 
-            for column, names in aliases.items():
-                if normalized in names:
-                    header_centers[column] = (
-                        header.x + header.width / 2
-                    )
+            for column, aliases in header_columns.items():
+                if normalized in aliases:
+                    available_columns.add(column)
 
         crops = []
 
         for column in ("rate", "amount"):
-            if column not in header_centers:
+            if column not in available_columns:
                 continue
 
             cell = row.cells.get(column)
@@ -119,14 +117,15 @@ class NumericCropper:
             if cell is None:
                 continue
 
-            center_y = cell.y + cell.height / 2
+            if cell.width <= 0 or cell.height <= 0:
+                continue
 
             crop = self.create_crop(
                 column=column,
-                center_x=header_centers[column],
-                center_y=center_y,
-                column_width=column_width,
-                row_height=row_height,
+                center_x=cell.x + cell.width / 2,
+                center_y=cell.y + cell.height / 2,
+                column_width=cell.width,
+                row_height=cell.height,
                 image_size=image_size,
             )
 
