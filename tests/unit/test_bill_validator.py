@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 
 from backend.schemas.bill import BillData, BillItem
@@ -146,6 +145,7 @@ def test_correct_subtotal_and_total():
     assert result.is_valid is True
     assert result.issues == ()
 
+
 def test_item_calculation_mismatch():
     bill = BillData(
         items=[
@@ -181,5 +181,79 @@ def test_item_calculation_mismatch():
     assert any(
         issue.code == "ITEM_CALCULATION_MISMATCH"
         and issue.severity == "error"
+        for issue in result.issues
+    )
+
+
+def test_valid_bill_with_tax_added_to_subtotal():
+    bill = BillData(
+        items=[
+            BillItem(name="Rice", quantity=1, amount=100),
+        ],
+        subtotal=100,
+        tax=5,
+        tax_inclusive=False,
+        total=105,
+    )
+
+    result = BillValidator().validate(bill)
+
+    assert result.is_valid is True
+    assert result.issues == ()
+
+
+def test_valid_bill_with_tax_and_no_explicit_subtotal():
+    bill = BillData(
+        items=[
+            BillItem(name="Rice", quantity=1, amount=100),
+            BillItem(name="Sugar", quantity=1, amount=50),
+        ],
+        tax=7.5,
+        tax_inclusive=False,
+        total=157.5,
+    )
+
+    result = BillValidator().validate(bill)
+
+    assert result.is_valid is True
+    assert result.issues == ()
+
+
+def test_tax_inclusive_total_mismatch_is_detected():
+    bill = BillData(
+        items=[
+            BillItem(name="Rice", amount=100),
+        ],
+        subtotal=100,
+        tax=5,
+        tax_inclusive=True,
+        total=110,
+    )
+
+    result = BillValidator().validate(bill)
+
+    assert result.is_valid is False
+    assert any(
+        issue.code == "TOTAL_MISMATCH"
+        and issue.severity == "error"
+        for issue in result.issues
+    )
+
+def test_unknown_tax_treatment_requires_review():
+    bill = BillData(
+        items=[
+            BillItem(name="Rice", quantity=1, amount=100),
+        ],
+        subtotal=100,
+        tax=5,
+        total=105,
+    )
+
+    result = BillValidator().validate(bill)
+
+    assert result.is_valid is True
+    assert any(
+        issue.code == "TAX_TREATMENT_UNKNOWN"
+        and issue.severity == "warning"
         for issue in result.issues
     )

@@ -85,6 +85,7 @@ class BillData(BaseModel):
         default=None,
         ge=0,
     )
+    tax_inclusive: Optional[bool] = None
 
     total: Optional[Decimal] = Field(
         default=None,

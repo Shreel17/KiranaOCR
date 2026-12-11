@@ -20,7 +20,7 @@ class ValidationResult:
 
 
 class BillValidator:
-    """Validate extracted bill amounts and consistency."""
+    """Validate extracted bill amounts and financial consistency."""
 
     def validate(self, bill: BillData) -> ValidationResult:
         issues: list[ValidationIssue] = []
@@ -34,8 +34,6 @@ class BillValidator:
                 )
             )
 
-        # Missing quantities need manual review, but do not
-        # automatically invalidate an otherwise complete bill.
         if any(item.quantity is None for item in bill.items):
             issues.append(
                 ValidationIssue(
@@ -48,7 +46,6 @@ class BillValidator:
                 )
             )
 
-        # Check whether quantity multiplied by rate matches item amount.
         for item in bill.items:
             if (
                 item.quantity is not None
@@ -56,14 +53,15 @@ class BillValidator:
                 and item.amount is not None
             ):
                 calculated_amount = item.quantity * item.rate
+
                 if calculated_amount != item.amount:
                     issues.append(
                         ValidationIssue(
                             code="ITEM_CALCULATION_MISMATCH",
                             message=(
-                                f"{item.name}: quantity × rate equals "
-                                f"{calculated_amount}, but extracted amount "
-                                f"is {item.amount}. Please review."
+                                f"{item.name}: quantity multiplied by rate "
+                                f"equals {calculated_amount}, but extracted "
+                                f"amount is {item.amount}. Please review."
                             ),
                             severity="error",
                         )
@@ -91,19 +89,15 @@ class BillValidator:
             )
 
         item_total = sum(
-            (
-                amount
-                for amount in item_amounts
-                if amount is not None
-            ),
+            (amount for amount in item_amounts if amount is not None),
             Decimal("0"),
         )
 
-        # Compare item amounts with the stated subtotal when available.
+        amounts_complete = bool(bill.items) and not has_missing_amounts
+
         if (
             bill.subtotal is not None
-            and bill.items
-            and not has_missing_amounts
+            and amounts_complete
             and item_total != bill.subtotal
         ):
             issues.append(
@@ -125,14 +119,42 @@ class BillValidator:
                     severity="error",
                 )
             )
-        elif bill.items and not has_missing_amounts:
-            if item_total != bill.total:
+        elif amounts_complete:
+            base_amount = (
+                bill.subtotal
+                if bill.subtotal is not None
+                else item_total
+            )
+            if bill.tax is None or bill.tax_inclusive is True:
+                expected_total = base_amount
+            elif bill.tax_inclusive is False:
+                expected_total = base_amount + bill.tax
+            else:
+                issues.append(
+                    ValidationIssue(
+                        code="TAX_TREATMENT_UNKNOWN",
+                        message=(
+                            "Tax was extracted, but it is unclear "
+                            "whether it is included in the bill total. "
+                            "Please review."
+                        ),
+                        severity="warning",
+                    )
+                )
+                expected_total = None
+
+            if (
+                expected_total is not None
+                and expected_total != bill.total
+            ):
                 issues.append(
                     ValidationIssue(
                         code="TOTAL_MISMATCH",
                         message=(
-                            f"Item amounts sum to {item_total}, "
-                            f"but bill total is {bill.total}."
+                            f"Expected bill total is {expected_total} "
+                            f"(base {base_amount}, tax {bill.tax}, "
+                            f"tax_inclusive={bill.tax_inclusive}), "
+                            f"but extracted total is {bill.total}."
                         ),
                         severity="error",
                     )

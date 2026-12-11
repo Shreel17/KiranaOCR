@@ -1,4 +1,3 @@
-
 """Local vision-language OCR provider using Ollama."""
 
 from __future__ import annotations
@@ -103,6 +102,7 @@ Return only valid JSON with this structure:
   ],
   "subtotal": null,
   "tax": null,
+  "tax_inclusive": null,
   "total": "120",
   "currency": "INR"
 }
@@ -117,50 +117,61 @@ Rules:
 - Use ISO date format YYYY-MM-DD when the date is clear.
 - Amounts and quantities must be plain numeric strings.
 - Use INR for Indian rupee bills.
+- Set tax_inclusive to true only when the bill clearly indicates that tax is already included in the line-item amounts or subtotal.
+- Set tax_inclusive to false only when the bill clearly indicates that tax is added on top of the subtotal.
+- Use null when the relationship between tax, item amounts, subtotal, and total is unclear, or tax is not shown.
+- Never infer tax treatment from the grand total alone.
 """
 
     @classmethod
     def parse_response(cls, output: str) -> BillData:
-        """Convert the model's JSON response into validated bill data."""
+        """Convert model JSON into validated bill data."""
         try:
             data: Any = json.loads(output)
-        except json.JSONDecodeError as exc:
-            raise OllamaOCRError("Ollama returned invalid JSON.") from exc
 
-        if not isinstance(data, dict):
-            raise OllamaOCRError("Ollama response must be a JSON object.")
-
-        raw_items = data.get("items", [])
-        if raw_items is None:
-            raw_items = []
-        if not isinstance(raw_items, list):
-            raise OllamaOCRError("'items' must be a JSON array.")
-
-        items = []
-        for raw_item in raw_items:
-            if not isinstance(raw_item, dict):
-                raise OllamaOCRError("Each item must be a JSON object.")
-
-            name = raw_item.get("name")
-            if not isinstance(name, str) or not name.strip():
-                continue
-
-            quantity, unit = cls._quantity_and_unit(
-                raw_item.get("quantity"),
-                raw_item.get("unit"),
-            )
-
-            items.append(
-                BillItem(
-                    name=name.strip(),
-                    quantity=quantity,
-                    unit=unit,
-                    rate=cls._decimal(raw_item.get("rate")),
-                    amount=cls._decimal(raw_item.get("amount")),
+            if not isinstance(data, dict):
+                raise OllamaOCRError(
+                    "Ollama response must be a JSON object."
                 )
-            )
 
-        try:
+            raw_items = data.get("items", [])
+
+            if raw_items is None:
+                raw_items = []
+
+            if not isinstance(raw_items, list):
+                raise OllamaOCRError(
+                    "'items' must be a JSON array."
+                )
+
+            items = []
+
+            for raw_item in raw_items:
+                if not isinstance(raw_item, dict):
+                    raise OllamaOCRError(
+                        "Each item must be a JSON object."
+                    )
+
+                name = raw_item.get("name")
+
+                if not isinstance(name, str) or not name.strip():
+                    continue
+
+                quantity, unit = cls._quantity_and_unit(
+                    raw_item.get("quantity"),
+                    raw_item.get("unit"),
+                )
+
+                items.append(
+                    BillItem(
+                        name=name.strip(),
+                        quantity=quantity,
+                        unit=unit,
+                        rate=cls._decimal(raw_item.get("rate")),
+                        amount=cls._decimal(raw_item.get("amount")),
+                    )
+                )
+
             return BillData(
                 shop_name=cls._optional_text(data.get("shop_name")),
                 customer_name=cls._optional_text(
@@ -170,13 +181,29 @@ Rules:
                 items=items,
                 subtotal=cls._decimal(data.get("subtotal")),
                 tax=cls._decimal(data.get("tax")),
+                tax_inclusive=cls._optional_bool(data.get("tax_inclusive")),
                 total=cls._decimal(data.get("total")),
                 currency=data.get("currency") or "INR",
             )
+
+        except OllamaOCRError:
+            raise
+        except json.JSONDecodeError as exc:
+            raise OllamaOCRError(
+                "Ollama returned invalid JSON."
+            ) from exc
         except (ValueError, TypeError) as exc:
             raise OllamaOCRError(
-                f"Ollama returned data that failed bill validation: {exc}"
+                f"Ollama returned data that failed validation: {exc}"
             ) from exc
+
+    @staticmethod
+    def _optional_bool(value: Any) -> bool | None:
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return value
+        raise OllamaOCRError("Expected a boolean or null for tax_inclusive.")
 
     @staticmethod
     def _optional_text(value: Any) -> str | None:
