@@ -1,4 +1,3 @@
-
 """Financial and consistency validation for extracted bills."""
 
 from dataclasses import dataclass
@@ -26,6 +25,50 @@ class BillValidator:
     def validate(self, bill: BillData) -> ValidationResult:
         issues: list[ValidationIssue] = []
 
+        if not bill.items:
+            issues.append(
+                ValidationIssue(
+                    code="NO_ITEMS",
+                    message="No bill items were extracted.",
+                    severity="error",
+                )
+            )
+
+        # Missing quantities need manual review, but do not
+        # automatically invalidate an otherwise complete bill.
+        if any(item.quantity is None for item in bill.items):
+            issues.append(
+                ValidationIssue(
+                    code="ITEM_QUANTITY_MISSING",
+                    message=(
+                        "One or more item quantities could not be "
+                        "reliably extracted. Please review the bill."
+                    ),
+                    severity="warning",
+                )
+            )
+
+        # Check whether quantity multiplied by rate matches item amount.
+        for item in bill.items:
+            if (
+                item.quantity is not None
+                and item.rate is not None
+                and item.amount is not None
+            ):
+                calculated_amount = item.quantity * item.rate
+                if calculated_amount != item.amount:
+                    issues.append(
+                        ValidationIssue(
+                            code="ITEM_CALCULATION_MISMATCH",
+                            message=(
+                                f"{item.name}: quantity × rate equals "
+                                f"{calculated_amount}, but extracted amount "
+                                f"is {item.amount}. Please review."
+                            ),
+                            severity="error",
+                        )
+                    )
+
         item_amounts = [
             item.amount if item.amount is not None else item.price
             for item in bill.items
@@ -34,6 +77,18 @@ class BillValidator:
         has_missing_amounts = any(
             amount is None for amount in item_amounts
         )
+
+        if has_missing_amounts:
+            issues.append(
+                ValidationIssue(
+                    code="ITEM_AMOUNT_MISSING",
+                    message=(
+                        "One or more item amounts could not be "
+                        "reliably extracted."
+                    ),
+                    severity="error",
+                )
+            )
 
         item_total = sum(
             (
@@ -44,7 +99,33 @@ class BillValidator:
             Decimal("0"),
         )
 
-        if bill.total is not None and not has_missing_amounts:
+        # Compare item amounts with the stated subtotal when available.
+        if (
+            bill.subtotal is not None
+            and bill.items
+            and not has_missing_amounts
+            and item_total != bill.subtotal
+        ):
+            issues.append(
+                ValidationIssue(
+                    code="SUBTOTAL_MISMATCH",
+                    message=(
+                        f"Item amounts sum to {item_total}, "
+                        f"but bill subtotal is {bill.subtotal}."
+                    ),
+                    severity="error",
+                )
+            )
+
+        if bill.total is None:
+            issues.append(
+                ValidationIssue(
+                    code="TOTAL_MISSING",
+                    message="Bill total could not be reliably extracted.",
+                    severity="error",
+                )
+            )
+        elif bill.items and not has_missing_amounts:
             if item_total != bill.total:
                 issues.append(
                     ValidationIssue(
@@ -56,24 +137,6 @@ class BillValidator:
                         severity="error",
                     )
                 )
-
-        if bill.total is None:
-            issues.append(
-                ValidationIssue(
-                    code="TOTAL_MISSING",
-                    message="Bill total could not be reliably extracted.",
-                    severity="warning",
-                )
-            )
-
-        if not bill.items:
-            issues.append(
-                ValidationIssue(
-                    code="NO_ITEMS",
-                    message="No bill items were extracted.",
-                    severity="warning",
-                )
-            )
 
         return ValidationResult(
             is_valid=not any(

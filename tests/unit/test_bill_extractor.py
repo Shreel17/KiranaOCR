@@ -105,3 +105,68 @@ def test_extract_table_format_items():
     assert bill.items[2].amount == Decimal("120")
 
     assert bill.total == Decimal("315")
+
+
+def test_extract_total_without_currency_symbol():
+    bill = BillExtractor().extract(
+        "SHIV GENERAL STORE\nTotal:375"
+    )
+
+    assert bill.total == Decimal("375")
+    assert bill.items == []
+
+
+def test_extract_amount_payable():
+    bill = BillExtractor().extract(
+        "OM STORES\nAmount Payable: 292"
+    )
+
+    assert bill.total == Decimal("292")
+
+
+def test_extract_numbered_freeform_items():
+    bill = BillExtractor().extract(
+        "OM STORES\n"
+        "Customer: Raj\n"
+        "1. Sugar - 2 kg - 48 - 96\n"
+        "2. Oil - 1 L - 160 - 160\n"
+        "3. Salt - 2 pkt - 18 - 36\n"
+        "Amount Payable: 292"
+    )
+
+    assert len(bill.items) == 3
+    assert bill.items[0].name == "Sugar"
+    assert bill.items[0].quantity == Decimal("2")
+    assert bill.items[0].rate == Decimal("48")
+    assert bill.items[0].amount == Decimal("96")
+    assert bill.items[1].name == "Oil"
+    assert bill.items[2].name == "Salt"
+    assert bill.total == Decimal("292")
+
+
+def test_total_line_is_not_extracted_as_item():
+    bill = BillExtractor().extract(
+        "SHIV GENERAL STORE\n"
+        "Wheat 5 kg 40 200\n"
+        "Tea 1 pack 85 85\n"
+        "Total:375"
+    )
+
+    assert len(bill.items) == 2
+    assert bill.total == Decimal("375")
+
+def test_extract_fused_handwritten_bill_lines():
+    text = (
+        "OM STORES\n"
+        "Customer:Raj\n"
+        "1.Sugar-2kg-E481kg-296\n"
+        "20i1-1L-Z1601L-Z160\n"
+        "3Salt-2pkt-E18lpkt-236\n"
+        "Amount Payable: £292"
+    )
+
+    bill = BillExtractor().extract(text)
+
+    assert bill.shop_name == "OM STORES"
+    assert bill.customer_name == "Raj"
+    assert bill.total == Decimal("292")

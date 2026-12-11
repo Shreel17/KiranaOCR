@@ -1,11 +1,10 @@
-
 """Secure bill image upload and processing endpoints."""
 
 from io import BytesIO
+import warnings
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
-import warnings
 
 router = APIRouter(prefix="/api/v1/bills", tags=["Bills"])
 
@@ -96,11 +95,28 @@ async def process_bill(
         service = request.app.state.bill_processing_service
         result = service.process(image)
 
+        has_errors = any(
+            issue.severity == "error"
+            for issue in result.validation.issues
+        )
+        has_warnings = any(
+            issue.severity == "warning"
+            for issue in result.validation.issues
+        )
+
+        if has_errors:
+            review_status = "invalid"
+        elif has_warnings:
+            review_status = "review_required"
+        else:
+            review_status = "valid"
+
         return {
             "recognized_text": result.recognized_text,
             "bill": result.bill.model_dump(mode="json"),
             "validation": {
                 "is_valid": result.validation.is_valid,
+                "review_status": review_status,
                 "issues": [
                     {
                         "code": issue.code,

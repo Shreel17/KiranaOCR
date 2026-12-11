@@ -26,7 +26,7 @@ class BillExtractor:
         r"^(?P<name>[A-Za-z][A-Za-z\s-]*?)\s+"
         r"(?P<quantity>\d+(?:\.\d+)?)\s+"
         r"(?P<unit>kg|g|gram|grams|litre|liter|l|ml|"
-        r"packet|packets|pcs|piece|pieces)\s+"
+        r"pack|pkt|packet|packets|pcs|piece|pieces)\s+"
         r"(?:Rs\.?|INR|₹)?\s*"
         r"(?P<price>\d+(?:\.\d{1,2})?)$",
         re.IGNORECASE,
@@ -36,7 +36,7 @@ class BillExtractor:
         r"^(?P<name>[A-Za-z][A-Za-z\s-]*?)\s+"
         r"(?P<quantity>\d+(?:\.\d+)?)\s+"
         r"(?P<unit>kg|g|gram|grams|litre|liter|l|ml|"
-        r"packet|packets|pcs|piece|pieces)\s+"
+        r"pack|pkt|packet|packets|pcs|piece|pieces)\s+"
         r"(?:Rs\.?|INR|₹)?\s*"
         r"(?P<rate>\d+(?:\.\d{1,2})?)\s+"
         r"(?:Rs\.?|INR|₹)?\s*"
@@ -45,14 +45,14 @@ class BillExtractor:
     )
 
     AMOUNT_PATTERN = (
-        r"(?:Rs\.?|INR|₹)?\s*"
-        r"(?P<amount>\d+(?:\.\d{1,2})?)"
+    r"(?:Rs\.?|INR|₹|£|E)?\s*"
+    r"(?P<amount>\d+(?:\.\d{1,2})?)"
     )
 
     TOTAL_PATTERN = re.compile(
-        rf"^(?:grand\s+)?total\s*[:\-]?\s*"
-        rf"{AMOUNT_PATTERN}$",
-        re.IGNORECASE,
+    rf"^(?:(?:grand\s+)?total|amount\s+payable)\s*[:\-]?\s*"
+    rf"{AMOUNT_PATTERN}$",
+    re.IGNORECASE,
     )
 
     SUBTOTAL_PATTERN = re.compile(
@@ -68,10 +68,14 @@ class BillExtractor:
             raise TypeError("OCR text must be a string")
 
         lines = [
-            re.sub(r"\s+", " ", line).strip()
-            for line in text.splitlines()
-            if line.strip()
-        ]
+        re.sub(
+        r"\s+[-–—]\s+",
+        " ",
+        re.sub(r"^\s*\d+\s*[.)]\s*", "", line),
+        ).strip()
+        for line in text.splitlines()
+        if line.strip()
+      ]
 
         shop_name = next(
             (

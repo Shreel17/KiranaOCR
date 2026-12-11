@@ -110,15 +110,16 @@ class TableReconstructor:
         cls,
         cells: dict[str, ReconstructedCell],
     ) -> str:
-        """Classify a reconstructed row without interpreting amounts."""
+        """Classify reconstructed item and total rows."""
 
         item_text = cells.get("item")
         if item_text is None:
             return "other"
 
         normalized = " ".join(item_text.text.strip().lower().split())
-        if normalized in cls.TOTAL_LABELS:
-            return "total"
+        for label in cls.TOTAL_LABELS:
+            if normalized == label or normalized.startswith(f"{label}:"):
+                return "total"
 
         return "item"
 

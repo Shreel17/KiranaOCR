@@ -214,3 +214,69 @@ def test_processing_rejects_non_image_input():
         assert False, "Expected TypeError"
     except TypeError as error:
         assert "PIL Image" in str(error)
+
+
+from backend.ocr.ollama_engine import OllamaOCRError
+from backend.schemas.bill import BillData, BillItem
+
+
+class FakeOllamaEngine:
+    def recognize_bill(self, image):
+        return BillData(
+            shop_name="OM STORES",
+            customer_name="Raj",
+            items=[
+                BillItem(
+                    name="Oil",
+                    quantity=1,
+                    unit="L",
+                    rate=160,
+                    amount=160,
+                )
+            ],
+            total=160,
+        )
+
+
+class FailingOllamaEngine:
+    def recognize_bill(self, image):
+        raise OllamaOCRError("Ollama unavailable")
+
+
+def test_ollama_structured_result_is_preferred():
+    service = BillProcessingService(
+        paddle_engine=FakePaddleEngine(),
+        table_reconstructor=FakeTableReconstructor(),
+        ollama_engine=FakeOllamaEngine(),
+    )
+
+    image = Image.new("RGB", (800, 600), "white")
+    result = service.process(image)
+
+    assert result.bill.shop_name == "OM STORES"
+    assert result.bill.customer_name == "Raj"
+    assert result.bill.items[0].name == "Oil"
+    assert result.bill.items[0].amount == 160
+    assert result.bill.total == 160
+
+    # Readable OCR text still comes from PaddleOCR.
+    assert "Shree General Store" in result.recognized_text
+
+
+
+def test_ollama_failure_falls_back_to_paddle():
+    service = BillProcessingService(
+        paddle_engine=FakePaddleEngine(),
+        table_reconstructor=FakeTableReconstructor(),
+        numeric_cell_recognizer=FakeNumericCellRecognizer(),
+        ollama_engine=FailingOllamaEngine(),
+    )
+
+    image = Image.new("RGB", (800, 600), "white")
+    result = service.process(image)
+
+    assert result.bill.shop_name == "Shree General Store"
+    assert result.bill.items[0].name == "Milk"
+    assert result.bill.items[0].amount == 60
+    assert result.bill.total == 60
+    assert result.validation.is_valid is True

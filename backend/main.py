@@ -1,12 +1,14 @@
 
 """FastAPI application entry point."""
 
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from backend.api.routes.bills import router as bills_router
 from backend.ocr.numeric_cell_recognizer import NumericCellRecognizer
+from backend.ocr.ollama_engine import OllamaOCREngine
 from backend.ocr.paddle_engine import PaddleOCREngine
 from backend.services.bill_processing_service import (
     BillProcessingService,
@@ -26,9 +28,24 @@ async def lifespan(app: FastAPI):
         engine=paddle_engine,
     )
 
+    ollama_engine = OllamaOCREngine(
+        model=os.getenv(
+            "OLLAMA_MODEL",
+            "qwen3-vl:2b-instruct",
+        ),
+        base_url=os.getenv(
+            "OLLAMA_BASE_URL",
+            "http://localhost:11434",
+        ),
+        timeout=float(
+            os.getenv("OLLAMA_TIMEOUT_SECONDS", "120")
+        ),
+    )
+
     app.state.bill_processing_service = BillProcessingService(
         paddle_engine=paddle_engine,
         numeric_cell_recognizer=numeric_recognizer,
+        ollama_engine=ollama_engine,
     )
 
     yield

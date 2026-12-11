@@ -88,3 +88,24 @@ def test_classifies_item_and_total_rows():
     assert rows[0].get("item") == "Rice"
     assert rows[1].row_type == "total"
     assert rows[1].get("amount") == "315"
+
+
+def test_classifies_total_label_with_amount_as_total():
+    regions = [
+        region("Item", 100, 100),
+        region("Qty", 350, 100),
+        region("Rate", 600, 100),
+        region("Amount", 850, 100, width=100),
+        region("Rice", 100, 150),
+        region("2kg", 350, 150),
+        region("60", 600, 150),
+        region("120", 850, 150),
+        region("Total:375", 100, 220),
+    ]
+
+    rows = TableReconstructor().reconstruct(regions)
+
+    assert len(rows) == 2
+    assert rows[0].row_type == "item"
+    assert rows[1].row_type == "total"
+    assert rows[1].get("item") == "Total:375"
