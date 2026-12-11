@@ -1,0 +1,13 @@
+{
+    "image": "synthetic_bill_004.png",
+    "language": "en",
+    "font": "BRUSHSCI.TTF",
+    "expected_text": "Modern Kirana Shop\nDate 13 December 2026\nWheat 5 kg Rs 250\nSalt 1 kg Rs 20\nTotal Rs 270",
+    "expected_lines": [
+        "Modern Kirana Shop",
+        "Date 13 December 2026",
+        "Wheat 5 kg Rs 250",
+        "Salt 1 kg Rs 20",
+        "Total Rs 270"
+    ]
+}

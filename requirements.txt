@@ -1,0 +1,5 @@
+﻿# Primary application dependencies.
+# Install the current PaddleOCR API environment with:
+# python -m pip install -r requirements-api.txt
+
+-r requirements-api.txt

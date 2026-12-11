@@ -1,0 +1,68 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+.venv-*/
+venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/build/
+
+# Logs
+*.log
+logs/
+
+# Generated storage files
+storage/uploads/*
+storage/processed/*
+storage/exports/*
+!storage/uploads/.gitkeep
+!storage/processed/.gitkeep
+!storage/exports/.gitkeep
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Model cache
+models/
+.cache/
+
+# Backup files
+*.bak
+
+# Model weights and temporary artifacts
+*.safetensors
+*.onnx
+*.pdparams
+*.pdmodel
+*.pth
+*.pt
+*.tmp

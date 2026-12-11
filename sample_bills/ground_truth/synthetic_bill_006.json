@@ -1,0 +1,13 @@
+{
+    "image": "synthetic_bill_006.png",
+    "language": "en",
+    "font": "LHANDW.TTF",
+    "expected_text": "Ambika Provision Store\nDate 15 December 2026\nDal 1 kg Rs 110\nRice 1 kg Rs 65\nTotal Rs 175",
+    "expected_lines": [
+        "Ambika Provision Store",
+        "Date 15 December 2026",
+        "Dal 1 kg Rs 110",
+        "Rice 1 kg Rs 65",
+        "Total Rs 175"
+    ]
+}

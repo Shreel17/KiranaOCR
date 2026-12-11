@@ -1,0 +1,13 @@
+{
+    "image": "synthetic_bill_003.png",
+    "language": "en",
+    "font": "MISTRAL.TTF",
+    "expected_text": "Shree Krishna Stores\nDate 12 December 2026\nTea 1 packet Rs 75\nSugar 2 kg Rs 100\nTotal Rs 175",
+    "expected_lines": [
+        "Shree Krishna Stores",
+        "Date 12 December 2026",
+        "Tea 1 packet Rs 75",
+        "Sugar 2 kg Rs 100",
+        "Total Rs 175"
+    ]
+}

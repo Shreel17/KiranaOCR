@@ -1,0 +1,13 @@
+{
+    "image": "synthetic_bill_002.png",
+    "language": "en",
+    "font": "PRISTINA.TTF",
+    "expected_text": "Patel Grocery Store\nDate 11 December 2026\nRice 2 kg Rs 80\nOil 1 litre Rs 120\nTotal Rs 200",
+    "expected_lines": [
+        "Patel Grocery Store",
+        "Date 11 December 2026",
+        "Rice 2 kg Rs 80",
+        "Oil 1 litre Rs 120",
+        "Total Rs 200"
+    ]
+}

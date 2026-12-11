@@ -1,0 +1,58 @@
+{
+    "image": "sample_bills\\images\\synthetic_bill_001.png",
+    "engine": "trocr-base-handwritten",
+    "language": "en",
+    "recognized_text": "three General Store\nDate 10 December 2026\nMilk 2 litre Rs 60\nSugar 1 kg Rs 50\nTotal Rs 1 10",
+    "lines": [
+        {
+            "text": "three General Store",
+            "confidence": 0.8163,
+            "position": {
+                "x": 95,
+                "y": 101,
+                "width": 550,
+                "height": 64
+            }
+        },
+        {
+            "text": "Date 10 December 2026",
+            "confidence": 0.9895,
+            "position": {
+                "x": 96,
+                "y": 210,
+                "width": 644,
+                "height": 62
+            }
+        },
+        {
+            "text": "Milk 2 litre Rs 60",
+            "confidence": 0.8719,
+            "position": {
+                "x": 99,
+                "y": 321,
+                "width": 464,
+                "height": 62
+            }
+        },
+        {
+            "text": "Sugar 1 kg Rs 50",
+            "confidence": 0.961,
+            "position": {
+                "x": 96,
+                "y": 431,
+                "width": 461,
+                "height": 75
+            }
+        },
+        {
+            "text": "Total Rs 1 10",
+            "confidence": 0.9498,
+            "position": {
+                "x": 99,
+                "y": 542,
+                "width": 343,
+                "height": 61
+            }
+        }
+    ]
+}

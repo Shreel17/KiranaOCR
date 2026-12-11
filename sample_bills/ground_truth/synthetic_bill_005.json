@@ -1,0 +1,13 @@
+{
+    "image": "synthetic_bill_005.png",
+    "language": "en",
+    "font": "comic.ttf",
+    "expected_text": "Ganesh General Store\nDate 14 December 2026\nMilk 2 litre Rs 60\nBread 1 packet Rs 40\nTotal Rs 100",
+    "expected_lines": [
+        "Ganesh General Store",
+        "Date 14 December 2026",
+        "Milk 2 litre Rs 60",
+        "Bread 1 packet Rs 40",
+        "Total Rs 100"
+    ]
+}

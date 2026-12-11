@@ -1,0 +1,12 @@
+﻿{
+    "image": "synthetic_bill_001.png",
+    "language": "en",
+    "expected_text": "Shree General Store\nDate 10 December 2026\nMilk 2 litre Rs 60\nSugar 1 kg Rs 50\nTotal Rs 110",
+    "expected_lines": [
+        "Shree General Store",
+        "Date 10 December 2026",
+        "Milk 2 litre Rs 60",
+        "Sugar 1 kg Rs 50",
+        "Total Rs 110"
+    ]
+}
