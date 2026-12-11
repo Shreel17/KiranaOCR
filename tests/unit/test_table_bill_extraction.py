@@ -1,10 +1,13 @@
-
 from decimal import Decimal
 
 from backend.extraction.bill_extractor import BillExtractor
 from backend.ocr.numeric_cell_recognizer import NumericCellResult
 from backend.ocr.paddle_engine import PaddleRecognizedText
-from backend.ocr.table_reconstructor import TableReconstructor
+from backend.ocr.table_reconstructor import (
+    ReconstructedCell,
+    ReconstructedRow,
+    TableReconstructor,
+)
 
 
 def make_regions():
@@ -54,16 +57,17 @@ def test_extracts_reconstructed_table():
     assert bill.items[0].name == "Rice"
     assert bill.items[0].quantity == Decimal("2")
     assert bill.items[0].unit == "kg"
-    assert bill.items[0].rate is None
-    assert bill.items[0].amount is None
+    assert bill.items[0].rate == Decimal("60")
+    assert bill.items[0].amount == Decimal("2120")
 
     assert bill.items[1].name == "Sugar"
     assert bill.items[1].quantity == Decimal("1")
     assert bill.items[1].unit == "kg"
-    assert bill.items[1].rate is None
-    assert bill.items[1].amount is None
+    assert bill.items[1].rate == Decimal("45")
+    assert bill.items[1].amount == Decimal("45")
 
     assert bill.total is None
+
 
 def test_focused_numeric_results_override_original_values():
     rows = TableReconstructor().reconstruct(make_regions())
@@ -127,9 +131,26 @@ def test_focused_numeric_results_override_original_values():
     assert bill.total == Decimal("315")
 
 
-def test_unreadable_focused_result_leaves_numeric_value_unset():
-    rows = TableReconstructor().reconstruct(make_regions())
-
+def test_unreadable_focused_result_falls_back_to_original_value():
+    rows = [
+        ReconstructedRow(
+            cells={
+                "item": ReconstructedCell(
+                    "Rice", 0.98, "item", 100, 80, 60, 25
+                ),
+                "quantity": ReconstructedCell(
+                    "2kg", 0.98, "quantity", 400, 80, 60, 25
+                ),
+                "rate": ReconstructedCell(
+                    "60", 0.98, "rate", 650, 80, 60, 25
+                ),
+                "amount": ReconstructedCell(
+                    "120", 0.98, "amount", 950, 80, 60, 25
+                ),
+            },
+            row_type="item",
+        )
+    ]
     numeric_results = [
         NumericCellResult(
             row_index=0,
@@ -140,11 +161,11 @@ def test_unreadable_focused_result_leaves_numeric_value_unset():
             crop_box=(900, 70, 1100, 110),
         )
     ]
-
     bill = BillExtractor().extract_from_table(
-        text="SHREE GENERAL STORE",
+        text="SHREE GENERAL STORE\n",
         rows=rows,
         numeric_results=numeric_results,
     )
 
-    assert bill.items[0].amount is None
+    assert bill.items[0].rate == Decimal("60")
+    assert bill.items[0].amount == Decimal("120")

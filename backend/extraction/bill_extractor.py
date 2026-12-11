@@ -45,14 +45,14 @@ class BillExtractor:
     )
 
     AMOUNT_PATTERN = (
-    r"(?:Rs\.?|INR|₹|£|E)?\s*"
-    r"(?P<amount>\d+(?:\.\d{1,2})?)"
+        r"(?:Rs\.?|INR|₹|£|E)?\s*"
+        r"(?P<amount>\d+(?:\.\d{1,2})?)"
     )
 
     TOTAL_PATTERN = re.compile(
-    rf"^(?:(?:grand\s+)?total|amount\s+payable)\s*[:\-]?\s*"
-    rf"{AMOUNT_PATTERN}$",
-    re.IGNORECASE,
+        rf"^(?:(?:grand\s+)?total|amount\s+payable)\s*[:\-]?\s*"
+        rf"{AMOUNT_PATTERN}$",
+        re.IGNORECASE,
     )
 
     SUBTOTAL_PATTERN = re.compile(
@@ -68,14 +68,14 @@ class BillExtractor:
             raise TypeError("OCR text must be a string")
 
         lines = [
-        re.sub(
-        r"\s+[-–—]\s+",
-        " ",
-        re.sub(r"^\s*\d+\s*[.)]\s*", "", line),
-        ).strip()
-        for line in text.splitlines()
-        if line.strip()
-      ]
+            re.sub(
+                r"\s+[-–—]\s+",
+                " ",
+                re.sub(r"^\s*\d+\s*[.)]\s*", "", line),
+            ).strip()
+            for line in text.splitlines()
+            if line.strip()
+        ]
 
         shop_name = next(
             (
@@ -219,12 +219,12 @@ class BillExtractor:
             quantity_text = row.get("quantity") or ""
 
             quantity_match = re.fullmatch(
-            r"\s*(\d+(?:\.\d+)?)\s*"
-            r"(kg|g|gram|grams|litre|liter|l|ml|"
-             r"packet|packets|pcs|piece|pieces)?\s*",
-            quantity_text,
-            re.IGNORECASE,
-             )
+                r"\s*(\d+(?:\.\d+)?)\s*"
+                r"(kg|g|gram|grams|litre|liter|l|ml|"
+                r"packet|packets|pcs|piece|pieces)?\s*",
+                quantity_text,
+                re.IGNORECASE,
+            )
 
             quantity = None
             unit = None
@@ -235,14 +235,18 @@ class BillExtractor:
                 )
                 unit = quantity_match.group(2)
 
-            rate_text = numeric_lookup.get((row_index, "rate"))
-            amount_text = numeric_lookup.get((row_index, "amount"))
+            rate_result = numeric_lookup.get((row_index, "rate"))
+            amount_result = numeric_lookup.get((row_index, "amount"))
+            original_rate = row.get("rate")
+            original_amount = row.get("amount")
 
-            rate = self._to_decimal(
-                self._extract_numeric_value(rate_text)
+            rate = self._resolve_numeric_value(
+                focused_value=rate_result,
+                original_value=original_rate,
             )
-            amount = self._to_decimal(
-                self._extract_numeric_value(amount_text)
+            amount = self._resolve_numeric_value(
+                focused_value=amount_result,
+                original_value=original_amount,
             )
 
             table_items.append(
@@ -263,6 +267,22 @@ class BillExtractor:
             bill.total = table_total
 
         return bill
+
+    @classmethod
+    def _resolve_numeric_value(
+        cls,
+        focused_value: str | None,
+        original_value: str | None,
+    ) -> Decimal | None:
+        """Prefer valid focused OCR, retaining the original as fallback."""
+        focused = cls._to_decimal(
+            cls._extract_numeric_value(focused_value)
+        )
+        if focused is not None:
+            return focused
+        return cls._to_decimal(
+            cls._extract_numeric_value(original_value)
+        )
 
     @staticmethod
     def _extract_numeric_value(value: str | None) -> str | None:

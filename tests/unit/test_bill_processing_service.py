@@ -185,7 +185,7 @@ def test_paddle_table_processing_completes_successfully():
     assert result.validation.is_valid is True
 
 
-def test_paddle_processing_without_numeric_recognizer_leaves_amounts_unset():
+def test_paddle_processing_without_numeric_recognizer_uses_original_values():
     service = BillProcessingService(
         paddle_engine=FakePaddleEngine(),
         table_reconstructor=FakeTableReconstructor(),
@@ -195,14 +195,15 @@ def test_paddle_processing_without_numeric_recognizer_leaves_amounts_unset():
     result = service.process(image)
 
     assert len(result.bill.items) == 1
-    assert result.bill.items[0].rate is None
-    assert result.bill.items[0].amount is None
+    assert result.bill.items[0].name == "Milk"
+    assert result.bill.items[0].rate == 30
+    assert result.bill.items[0].amount == 60
     assert result.bill.total is None
+    assert result.validation.is_valid is False
     assert any(
-        issue.code == "TOTAL_MISSING"
-        for issue in result.validation.issues
-    )
-
+    issue.code == "TOTAL_MISSING"
+    for issue in result.validation.issues
+)
 
 def test_processing_rejects_non_image_input():
     service = BillProcessingService(
