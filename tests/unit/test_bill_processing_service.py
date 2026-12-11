@@ -248,9 +248,9 @@ def test_ollama_structured_result_is_preferred():
     service = BillProcessingService(
         paddle_engine=FakePaddleEngine(),
         table_reconstructor=FakeTableReconstructor(),
+        numeric_cell_recognizer=FakeNumericCellRecognizer(),
         ollama_engine=FakeOllamaEngine(),
     )
-
     image = Image.new("RGB", (800, 600), "white")
     result = service.process(image)
 
@@ -259,6 +259,13 @@ def test_ollama_structured_result_is_preferred():
     assert result.bill.items[0].name == "Oil"
     assert result.bill.items[0].amount == 160
     assert result.bill.total == 160
+
+    # Paddle numeric OCR evidence must survive Ollama preference.
+    assert len(result.bill.numeric_ocr_candidates) == 3
+    assert {
+        candidate.field
+        for candidate in result.bill.numeric_ocr_candidates
+    } == {"rate", "amount", "total"}
 
     # Readable OCR text still comes from PaddleOCR.
     assert "Shree General Store" in result.recognized_text

@@ -25,6 +25,34 @@ class BillValidator:
     def validate(self, bill: BillData) -> ValidationResult:
         issues: list[ValidationIssue] = []
 
+        for candidate in bill.numeric_ocr_candidates:
+            if not candidate.conflict:
+                continue
+
+            location = (
+                f"row {candidate.row_index + 1}"
+                + (
+                    f" ({candidate.item_name})"
+                    if candidate.item_name
+                    else ""
+                )
+            )
+
+            issues.append(
+                ValidationIssue(
+                    code="OCR_NUMERIC_CONFLICT",
+                    message=(
+                        f"Conflicting OCR readings for "
+                        f"{candidate.field} at {location}: "
+                        f"original='{candidate.original_text}', "
+                        f"focused='{candidate.focused_text}', "
+                        f"selected={candidate.selected_value}. "
+                        "Please verify this value against the bill image."
+                    ),
+                    severity="warning",
+                )
+            )
+
         if not bill.items:
             issues.append(
                 ValidationIssue(

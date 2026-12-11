@@ -117,9 +117,20 @@ class BillProcessingService:
         if self.ollama_engine is not None:
             try:
                 bill = self.ollama_engine.recognize_bill(image)
+
+                # Preserve numeric evidence from the existing OCR path
+                # while keeping Ollama's structured fields preferred.
+                bill = bill.model_copy(
+                    update={
+                        "numeric_ocr_candidates": [
+                            *bill.numeric_ocr_candidates,
+                            *fallback_bill.numeric_ocr_candidates,
+                        ]
+                    }
+                )
+
             except OllamaOCRError:
-                # Ollama is optional. Preserve the existing OCR workflow
-                # when the local vision model is unavailable or fails.
+                # Preserve the existing OCR workflow if Ollama fails.
                 bill = fallback_bill
 
         validation = self.bill_validator.validate(bill)

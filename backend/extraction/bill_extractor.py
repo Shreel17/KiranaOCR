@@ -8,7 +8,11 @@ from decimal import Decimal, InvalidOperation
 
 from backend.ocr.numeric_cell_recognizer import NumericCellResult
 from backend.ocr.table_reconstructor import ReconstructedRow
-from backend.schemas.bill import BillData, BillItem
+from backend.schemas.bill import (
+    BillData,
+    BillItem,
+    NumericOCRCandidate,
+)
 
 
 class BillExtractor:
@@ -183,22 +187,23 @@ class BillExtractor:
         rows: list[ReconstructedRow],
         numeric_results: list[NumericCellResult] | None = None,
     ) -> BillData:
-        """Extract bill information from reconstructed table rows."""
+        """Extract table data while preserving competing OCR readings."""
 
         if not isinstance(text, str):
             raise TypeError("OCR text must be a string")
 
+        results = numeric_results or []
+
         numeric_lookup = {
-            (result.row_index, result.column): result.recognized_text
-            for result in (numeric_results or [])
+            (result.row_index, result.column): result
+            for result in results
         }
 
-        # Reuse existing extraction for shop name, date and other
-        # information that is not represented by table cells.
         bill = self.extract(text)
 
         table_items: list[BillItem] = []
         table_total = None
+        selected_values: dict[tuple[int, str], Decimal | None] = {}
 
         for row_index, row in enumerate(rows):
             item_name = row.get("item")
@@ -207,10 +212,15 @@ class BillExtractor:
                 continue
 
             if row.row_type == "total":
-                raw_total = numeric_lookup.get((row_index, "amount"))
-                table_total = self._to_decimal(
-                    self._extract_numeric_value(raw_total)
-                )
+                result = numeric_lookup.get((row_index, "amount"))
+
+                if result is not None:
+                    table_total = self._resolve_numeric_value(
+                        focused_value=result.recognized_text,
+                        original_value=result.original_text,
+                    )
+                    selected_values[(row_index, "amount")] = table_total
+
                 continue
 
             if row.row_type != "item":
@@ -230,24 +240,30 @@ class BillExtractor:
             unit = None
 
             if quantity_match:
-                quantity = self._to_decimal(
-                    quantity_match.group(1)
-                )
+                quantity = self._to_decimal(quantity_match.group(1))
                 unit = quantity_match.group(2)
 
             rate_result = numeric_lookup.get((row_index, "rate"))
             amount_result = numeric_lookup.get((row_index, "amount"))
-            original_rate = row.get("rate")
-            original_amount = row.get("amount")
 
             rate = self._resolve_numeric_value(
-                focused_value=rate_result,
-                original_value=original_rate,
+                focused_value=(
+                    rate_result.recognized_text
+                    if rate_result is not None else None
+                ),
+                original_value=row.get("rate"),
             )
+
             amount = self._resolve_numeric_value(
-                focused_value=amount_result,
-                original_value=original_amount,
+                focused_value=(
+                    amount_result.recognized_text
+                    if amount_result is not None else None
+                ),
+                original_value=row.get("amount"),
             )
+
+            selected_values[(row_index, "rate")] = rate
+            selected_values[(row_index, "amount")] = amount
 
             table_items.append(
                 BillItem(
@@ -259,14 +275,67 @@ class BillExtractor:
                 )
             )
 
-        # Prefer reconstructed table data when available.
         if table_items:
             bill.items = table_items
 
         if table_total is not None:
             bill.total = table_total
 
+        candidates: list[NumericOCRCandidate] = []
+
+        for result in results:
+            row = (
+                rows[result.row_index]
+                if 0 <= result.row_index < len(rows)
+                else None
+            )
+
+            if row is None:
+                continue
+
+            if result.column not in {"rate", "amount"}:
+                continue
+
+            field = (
+                "total"
+                if row.row_type == "total"
+                else result.column
+            )
+
+            original_value = self._to_decimal(
+                self._extract_numeric_value(result.original_text)
+            )
+            focused_value = self._to_decimal(
+                self._extract_numeric_value(result.recognized_text)
+            )
+
+            conflict = (
+                original_value is not None
+                and focused_value is not None
+                and original_value != focused_value
+            )
+
+            candidates.append(
+                NumericOCRCandidate(
+                    row_index=result.row_index,
+                    item_name=(
+                        result.item_name
+                        or row.get("item")
+                    ),
+                    field=field,
+                    original_text=result.original_text,
+                    focused_text=result.recognized_text,
+                    selected_value=selected_values.get(
+                        (result.row_index, result.column)
+                    ),
+                    conflict=conflict,
+                )
+            )
+
+        bill.numeric_ocr_candidates = candidates
+
         return bill
+
 
     @classmethod
     def _resolve_numeric_value(

@@ -130,6 +130,24 @@ def test_focused_numeric_results_override_original_values():
 
     assert bill.total == Decimal("315")
 
+    # Preserve original and focused OCR readings for later review.
+    rice_amount = next(
+        candidate
+        for candidate in bill.numeric_ocr_candidates
+        if candidate.row_index == 0 and candidate.field == "amount"
+    )
+    assert rice_amount.original_text == "2120"
+    assert rice_amount.focused_text == "120"
+    assert rice_amount.selected_value == Decimal("120")
+    assert rice_amount.conflict is True
+
+    total_candidate = next(
+        candidate
+        for candidate in bill.numeric_ocr_candidates
+        if candidate.row_index == 2 and candidate.field == "total"
+    )
+    assert total_candidate.selected_value == Decimal("315")
+
 
 def test_unreadable_focused_result_falls_back_to_original_value():
     rows = [

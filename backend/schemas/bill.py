@@ -1,4 +1,3 @@
-
 """Validated data models for extracted kirana bills."""
 
 from __future__ import annotations
@@ -9,6 +8,19 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+
+class NumericOCRCandidate(BaseModel):
+    """Preserve competing OCR readings for a numeric bill field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    row_index: int = Field(ge=0)
+    item_name: Optional[str] = Field(default=None, max_length=200)
+    field: str = Field(pattern=r"^(rate|amount|total)$")
+    original_text: str
+    focused_text: str
+    selected_value: Optional[Decimal] = Field(default=None, ge=0)
+    conflict: bool
 
 class BillItem(BaseModel):
     """A single item extracted from a bill."""
@@ -96,4 +108,8 @@ class BillData(BaseModel):
         default="INR",
         min_length=3,
         max_length=3,
+    )
+
+    numeric_ocr_candidates: list[NumericOCRCandidate] = Field(
+        default_factory=list
     )

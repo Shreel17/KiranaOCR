@@ -1,6 +1,10 @@
 from decimal import Decimal
 
-from backend.schemas.bill import BillData, BillItem
+from backend.schemas.bill import (
+    BillData,
+    BillItem,
+    NumericOCRCandidate,
+)
 from backend.validation.bill_validator import BillValidator
 
 
@@ -255,5 +259,76 @@ def test_unknown_tax_treatment_requires_review():
     assert any(
         issue.code == "TAX_TREATMENT_UNKNOWN"
         and issue.severity == "warning"
+        for issue in result.issues
+    )
+
+
+def test_numeric_ocr_conflict_generates_warning_without_invalidating_bill():
+    bill = BillData(
+        items=[
+            BillItem(
+                name="Rice",
+                quantity=1,
+                unit="kg",
+                rate=120,
+                amount=120,
+            ),
+        ],
+        subtotal=120,
+        total=120,
+        numeric_ocr_candidates=[
+            NumericOCRCandidate(
+                row_index=0,
+                item_name="Rice",
+                field="amount",
+                original_text="2120",
+                focused_text="120",
+                selected_value=Decimal("120"),
+                conflict=True,
+            )
+        ],
+    )
+
+    result = BillValidator().validate(bill)
+
+    assert result.is_valid is True
+
+    conflict_issues = [
+        issue
+        for issue in result.issues
+        if issue.code == "OCR_NUMERIC_CONFLICT"
+    ]
+
+    assert len(conflict_issues) == 1
+    assert conflict_issues[0].severity == "warning"
+    assert "Rice" in conflict_issues[0].message
+    assert "2120" in conflict_issues[0].message
+    assert "120" in conflict_issues[0].message
+
+
+def test_matching_numeric_ocr_readings_do_not_generate_conflict_warning():
+    bill = BillData(
+        items=[
+            BillItem(name="Rice", quantity=1, amount=120),
+        ],
+        total=120,
+        numeric_ocr_candidates=[
+            NumericOCRCandidate(
+                row_index=0,
+                item_name="Rice",
+                field="amount",
+                original_text="120",
+                focused_text="120",
+                selected_value=Decimal("120"),
+                conflict=False,
+            )
+        ],
+    )
+
+    result = BillValidator().validate(bill)
+
+    assert result.is_valid is True
+    assert not any(
+        issue.code == "OCR_NUMERIC_CONFLICT"
         for issue in result.issues
     )
